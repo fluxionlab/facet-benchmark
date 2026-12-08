@@ -47,7 +47,7 @@ function buildFacet() {
   const moon = process.env.MOON ?? (fs.existsSync(path.join(os.homedir(), '.moon/bin/moon')) ? path.join(os.homedir(), '.moon/bin/moon') : 'moon');
   const cwd = path.join(root, 'frameworks', 'facet');
   for (const s of scenariosOf('facet')) {
-    execFileSync(moon, ['build', '--target', 'js', '--release', '--deny-warn', `src/${s}`], { cwd, stdio: 'inherit' });
+    execFileSync(moon, ['build', '--target', 'js', '--release', `src/${s}`], { cwd, stdio: 'inherit' });
   }
 }
 

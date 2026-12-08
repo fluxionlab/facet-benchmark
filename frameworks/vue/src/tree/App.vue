@@ -30,7 +30,7 @@ function sync() {
       <button id="sync" type="button" @click="sync">Sync sizes</button>
     </div>
     <ul class="tree">
-      <TreeNode v-for="node in roots" :key="node.id" :node="node" />
+      <TreeNode v-for="node in roots" :key="node.id" :node="node" :selected="ui.selectedId === node.id" />
     </ul>
   </div>
 </template>

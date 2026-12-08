@@ -50,7 +50,9 @@ fn text_input(
 fn field_view(fs : FieldState) -> @facet.ViewNode {
   @facet.component(name="Field", fn(ctx) {
     let f = fs.def
-    let error = @delta.computed(ctx.runtime(), () => @shared.validate(f, fs.text.get()))
+    let error = @delta.computed(ctx.runtime(), () => {
+      @shared.validate(f, fs.text.get())
+    })
     let control = match f.kind {
       Select =>
         @facet.select()
@@ -93,7 +95,7 @@ fn main {
   let rt = @delta.Runtime::new()
   let (sections, shipping_defs) = @shared.build_form()
   let make = fn(def : @shared.FieldDef) -> FieldState {
-    { def, text: @delta.atom(rt, ""), checked: @delta.atom(rt, false) }
+    { def, text: @delta.atom(rt, ""), checked: @delta.atom(rt, false), }
   }
   let section_states = sections.map(s => (s.0, s.1.map(make)))
   let shipping = shipping_defs.map(make)
@@ -103,9 +105,17 @@ fn main {
     all_fields.map(fs => (fs.def.id, fs)),
   )
   let ship_to_other = @delta.atom(rt, false)
-  let active = fn() { if ship_to_other.get() { all_fields } else { main_fields } }
+  let active = fn() {
+    if ship_to_other.get() {
+      all_fields
+    } else {
+      main_fields
+    }
+  }
   let error_count = @delta.computed(rt, () => {
-    active().filter(fs => @shared.validate(fs.def, fs.text.get()) != "").length()
+    active()
+    .filter(fs => @shared.validate(fs.def, fs.text.get()) != "")
+    .length()
   })
   let dirty_count = @delta.computed(rt, () => {
     active().filter(fs => fs.is_dirty()).length()

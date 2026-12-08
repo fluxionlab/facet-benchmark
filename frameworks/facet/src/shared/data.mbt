@@ -6,12 +6,12 @@
 let seed : Ref[Int64] = Ref(1L)
 
 ///|
-pub fn reset_random(s? : Int64 = 1L) -> Unit {
+pub fn reset_random(s~ : Int64 = 1L) -> Unit {
   seed.val = s
 }
 
 ///|
-pub fn random(n : Int) -> Int {
+pub fn random(n : Int32) -> Int32 {
   seed.val = seed.val * 16807L % 2147483647L
   (seed.val % n.to_int64()).to_int()
 }
@@ -36,7 +36,7 @@ let last_names : Array[String] = [
 pub let statuses : Array[String] = ["active", "paused", "error"]
 
 ///|
-let next_id : Ref[Int] = Ref(1)
+let next_id : Ref[Int32] = Ref(1)
 
 ///|
 pub fn reset_ids() -> Unit {
@@ -46,14 +46,14 @@ pub fn reset_ids() -> Unit {
 ///|
 /// One table row as plain data; the app wraps it in reactive state.
 pub struct RowData {
-  id : Int
+  id : Int32
   name : String
   status : String
-  amount : Int // cents
+  amount : Int32 // cents
 }
 
 ///|
-pub fn build_rows(count : Int) -> Array[RowData] {
+pub fn build_rows(count : Int32) -> Array[RowData] {
   let out : Array[RowData] = Array(capacity=count)
   for i = 0; i < count; i = i + 1 {
     let id = next_id.val
@@ -62,22 +62,25 @@ pub fn build_rows(count : Int) -> Array[RowData] {
     let name = first + " " + last_names[random(last_names.length())]
     let status = statuses[if random(10) < 7 { 0 } else { random(2) + 1 }]
     let amount = random(1000000)
-    out.push({ id, name, status, amount })
+    out.push({ id, name, status, amount, })
   }
   out
 }
 
 ///|
 /// 1234567 cents -> "12345.67"
-pub fn format_amount(cents : Int) -> String {
+pub fn format_amount(cents : Int32) -> String {
   let whole = cents / 100
   let frac = cents % 100
-  whole.to_string() + "." + (if frac < 10 { "0" } else { "" }) + frac.to_string()
+  whole.to_string() +
+  "." +
+  (if frac < 10 { "0" } else { "" }) +
+  frac.to_string()
 }
 
 ///|
 /// UTF-16 code-unit lexicographic order, identical to JS `<` on strings.
-pub fn compare_strings(a : String, b : String) -> Int {
+pub fn compare_strings(a : String, b : String) -> Int32 {
   let n = if a.length() < b.length() { a.length() } else { b.length() }
   for i = 0; i < n; i = i + 1 {
     let ca = a.code_unit_at(i).to_int()
@@ -113,7 +116,7 @@ pub(all) enum FieldKind {
 ///|
 pub struct FieldDef {
   id : String
-  index : Int
+  index : Int32
   label : String
   kind : FieldKind
   required : Bool
@@ -134,7 +137,7 @@ pub let select_options : Array[(String, String)] = [
 ]
 
 ///|
-fn make_field(i : Int) -> FieldDef {
+fn make_field(i : Int32) -> FieldDef {
   let (kind, label) = match i % 5 {
     0 => (Text, "Text")
     1 => (Email, "Email")
@@ -221,8 +224,8 @@ pub fn validate(field : FieldDef, value : String) -> String {
 
 ///|
 pub(all) enum TreeData {
-  FileData(id~ : Int, name~ : String, size~ : Int)
-  FolderData(id~ : Int, name~ : String, children~ : Array[TreeData])
+  FileData(id~ : Int32, name~ : String, size~ : Int32)
+  FolderData(id~ : Int32, name~ : String, children~ : Array[TreeData])
 }
 
 ///|
@@ -241,11 +244,7 @@ pub fn build_tree() -> Array[TreeData] {
       for c = 1; c <= 20; c = c + 1 {
         id += 1
         files.push(
-          FileData(
-            id~,
-            name="file-\{a}-\{b}-\{c}.txt",
-            size=random(100000) + 1,
-          ),
+          FileData(id~, name="file-\{a}-\{b}-\{c}.txt", size=random(100000) + 1),
         )
       }
       subs.push(FolderData(id=sub_id, name="folder-\{a}-\{b}", children=files))
@@ -257,7 +256,7 @@ pub fn build_tree() -> Array[TreeData] {
 
 ///|
 /// 1536 bytes -> "1.5 KB" / "0.00 MB" (integer arithmetic, rounded half up).
-pub fn format_size(bytes : Int, unit : String) -> String {
+pub fn format_size(bytes : Int32, unit : String) -> String {
   if unit == "MB" {
     let h = ((bytes.to_int64() * 100L + 524288L) / 1048576L).to_int()
     let f = h % 100

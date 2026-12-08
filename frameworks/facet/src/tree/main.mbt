@@ -2,12 +2,12 @@
 
 ///|
 enum Node {
-  File(id~ : Int, name~ : String, size~ : @delta.Atom[Int])
+  File(id~ : Int32, name~ : String, size~ : @delta.Atom[Int32])
   Folder(
-    id~ : Int,
+    id~ : Int32,
     name~ : String,
     children~ : Array[Node],
-    expanded~ : @delta.Atom[Bool]
+    expanded~ : @delta.Atom[Bool],
   )
 }
 
@@ -26,15 +26,16 @@ fn Node::from_data(rt : @delta.Runtime, data : @shared.TreeData) -> Node {
 }
 
 ///|
-fn total_size(node : Node) -> Int {
+fn total_size(node : Node) -> Int32 {
   match node {
     File(size~, ..) => size.get()
-    Folder(children~, ..) => children.fold(init=0, (sum, c) => sum + total_size(c))
+    Folder(children~, ..) =>
+      children.fold(init=0, (sum, c) => sum + total_size(c))
   }
 }
 
 ///|
-fn each_file(nodes : Array[Node], f : (@delta.Atom[Int]) -> Unit) -> Unit {
+fn each_file(nodes : Array[Node], f : (@delta.Atom[Int32]) -> Unit) -> Unit {
   for node in nodes {
     match node {
       File(size~, ..) => f(size)
@@ -60,7 +61,7 @@ fn each_folder(nodes : Array[Node], f : (@delta.Atom[Bool]) -> Unit) -> Unit {
 /// UI settings shared with every node through context.
 struct TreeSettings {
   unit : @delta.Atom[String]
-  selected : @delta.Atom[Int]
+  selected : @delta.Atom[Int32]
 }
 
 ///|
@@ -107,8 +108,7 @@ fn tree_node(node : Node) -> @facet.ViewNode {
       |> @facet.view
     match node {
       Folder(children~, expanded~, ..) =>
-        @facet.li()
-        ..children([
+        @facet.li()..children([
           row,
           @facet.show(() => expanded.get(), () => {
             @facet.ul()..class("tree")..children(children.map(tree_node))
@@ -139,10 +139,7 @@ fn toolbar_button(
 fn main {
   let rt = @delta.Runtime::new()
   let roots = @shared.build_tree().map(d => Node::from_data(rt, d))
-  let settings = {
-    unit: @delta.atom(rt, "KB"),
-    selected: @delta.atom(rt, -1),
-  }
+  let settings = { unit: @delta.atom(rt, "KB"), selected: @delta.atom(rt, -1), }
   let set_all = fn(value : Bool) {
     @delta.batch(rt, () => each_folder(roots, expanded => expanded.set(value)))
   }

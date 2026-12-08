@@ -20,7 +20,10 @@ test "form and tree data match shared/data.js" {
   assert_eq(sections[0].1[0].label, "Text 1")
   assert_eq(sections[0].1[3].label, "Choice 4")
   assert_eq(shipping.length(), 12)
-  assert_eq(@shared.validate(sections[0].1[2], "101"), "Enter a number from 0 to 100")
+  assert_eq(
+    @shared.validate(sections[0].1[2], "101"),
+    "Enter a number from 0 to 100",
+  )
   assert_eq(@shared.validate(sections[0].1[2], "100"), "")
   @shared.reset_random()
   let tree = @shared.build_tree()

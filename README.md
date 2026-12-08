@@ -43,7 +43,7 @@ All of them are the newest stable releases at the time of writing (2026-12-08). 
 Prerequisites:
 - Node ≥ 22.12
 - git
-- the [MoonBit toolchain](https://www.moonbitlang.com/download/) (`moon` on `PATH` or in `~/.moon/bin`)
+- the [MoonBit toolchain](https://www.moonbitlang.com/download/) (`moon` on `PATH` or in `~/.moon/bin`). Tested with `moon 0.1.20261207` and `moonc v1.0.0-rc2+ca74ebe6d`; every results file records the versions it used.
 
 ```bash
 npm ci

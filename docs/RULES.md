@@ -41,17 +41,32 @@ The question this benchmark answers is: *if a competent team builds this screen 
 |---|---|---|---|---|
 | list state | `@delta.rx_list` of rows whose fields are `Atom`s | `createStore({ rows })`, draft setters `setState(s => …)` | `$state([])` (deep proxy) | `ref([])` (deep) |
 | filtered view / total | `@delta.filter`, `@delta.reduce_to_atom` | `createMemo` | `$derived` | `computed` |
-| selection | `@delta.create_single_selection` | `createProjection` selection map (the 2.0 successor of `createSelector`) | `selected={row.id === selectedId}` prop | `:selected="row.id === selectedId"` prop (Vue's [props stability](https://vuejs.org/guide/best-practices/performance.html#props-stability) guidance) |
+| selection | table: `@delta.create_single_selection`; tree: per-node comparison | `createProjection` selection map (the 2.0 successor of `createSelector`) | table: `selected={row.id === selectedId}` prop; tree: per-node comparison | `:selected="… === selectedId"` prop computed by the parent, in table and tree (Vue's [props stability](https://vuejs.org/guide/best-practices/performance.html#props-stability) guidance) |
 | sort | `RxList::sort_self` (keyed move) | `s.rows.sort(...)` in a draft | `rows.sort(...)` | `rows.value.sort(...)` |
 | form binding | `rx_value` / `rx_checked` + `on_input` / `on_change` | `value` + `onInput` → store setter | `bind:value` + `$bindable` | `v-model` + `defineModel` |
 | per-field validation | `@delta.computed` inside a `@facet.component` | `createMemo` in `Field` | `$derived` in `Field` | `computed` in `Field` |
 | conditional section | `@facet.show` | `<Show>` | `{#if}` | `v-if` |
 | shared tree state | `@facet.create_context` + `Context::provide` | `createContext` + `<Ctx value>` | `setContext` / `getContext` | `provide` / `inject` |
+| row / node components | `@facet.component(name="Row")`, `"Field"`, `"TreeNode"` | `Row`, `Field`, `TreeNode` function components | `.svelte` components | SFCs |
 | recursion | `tree_node` component calls itself | `TreeNode` renders `<TreeNode>` | `TreeNode.svelte` imports itself | `TreeNode.vue` refers to itself |
 
 ## Known asymmetries (disclosed, not "fixed")
 
-- **Selection:** Svelte and Vue have no built-in selector primitive. Their documented pattern compares ids in each row or node, so a selection change re-evaluates one comparison per row. Solid's `createProjection` and delta's `create_single_selection` notify only the two rows that change. In the tree, facet also compares per node, because `create_single_selection` works on an `RxList` and the tree is recursive. These are the frameworks' real costs.
+- **Selection:** Solid's `createProjection` and delta's `create_single_selection` notify only the two rows that change. Svelte and Vue have no selector primitive.
+  - Vue follows its props-stability guidance: the parent computes `selected` and passes it down, so only the components whose prop flips re-render.
+  - In Svelte 5 a prop is a lazy getter, so passing `selected` down and comparing inside the node cost the same: one cheap effect per row or node.
+  - In the tree, facet also compares per node, because `create_single_selection` works on an `RxList` and the tree is recursive.
+
+  These are the frameworks' real costs.
+- **facet rows are components.** Rule 1 asks for a `Row` component everywhere, so the facet row is wrapped in `@facet.component`, matching `Row.vue`, `Row.svelte` and `Row.jsx`.
+  - facet's README renders `rx_list` rows with a plain builder function instead, which keeps facet's `CompactElementHost` fast path (no comment anchor per row).
+  - On the reference machine (5 samples) the plain-function variant was faster:
+    - clear: 4.7 ms vs 15.3 ms;
+    - replace: 47.7 ms vs 61.1 ms;
+    - search keystroke: 16.0 ms vs 21.2 ms;
+    - create: 45.4 ms vs 48.7 ms;
+    - the other operations were within noise.
+  - The results use the component version: the conservative choice, and the same structure as the other three.
 - **Expanded state** in the tree is an `expanded[id]` map in shared state for Solid, Svelte and Vue, and an atom per folder for facet. Both forms are fine-grained (one dependency per folder).
 - **Reconciliation:** facet's list layer does not do keyed reconciliation when a derived list is *replaced*; a `ReplaceAll` patch remounts every row. That is why sorting is defined as an in-place reorder for everyone (rule 3), which is also the more common behaviour in grids. A "sorted copy" scenario would show the difference, but every implementation would then need a second, different state shape.
 - **Memory management:** facet pays for explicit `dispose()` of atoms when rows are replaced, cleared or removed. The garbage-collected frameworks pay later, in GC. GC that happens inside the measured window is counted (see METHODOLOGY).

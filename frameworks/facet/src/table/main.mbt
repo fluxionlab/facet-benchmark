@@ -5,19 +5,19 @@
 /// (facet's unit of reactivity), mirroring the deep reactive rows of the
 /// other implementations.
 struct Row {
-  id : Int
+  id : Int32
   name : @delta.Atom[String]
   status : @delta.Atom[String]
-  amount : @delta.Atom[Int]
+  amount : @delta.Atom[Int32]
 }
 
 ///|
-impl Eq for Row with equal(self, other) {
+impl Eq for Row with fn equal(self, other) {
   self.id == other.id
 }
 
 ///|
-impl Hash for Row with hash_combine(self, hasher) {
+impl Hash for Row with fn hash_combine(self, hasher) {
   Hash::hash_combine(self.id, hasher)
 }
 
@@ -41,12 +41,12 @@ fn Row::dispose(self : Row) -> Unit {
 }
 
 ///|
-fn build_rows(rt : @delta.Runtime, count : Int) -> Array[Row] {
+fn build_rows(rt : @delta.Runtime, count : Int32) -> Array[Row] {
   @shared.build_rows(count).map(data => Row::new(rt, data))
 }
 
 ///|
-fn compare_rows(key : String, dir : Int) -> (Row, Row) -> Int {
+fn compare_rows(key : String, dir : Int32) -> (Row, Row) -> Int32 {
   match key {
     "name" =>
       fn(a, b) {
@@ -71,51 +71,55 @@ fn compare_rows(key : String, dir : Int) -> (Row, Row) -> Int {
 }
 
 ///|
+/// The Row component (one per visible row), like `Row.vue` / `Row.svelte` /
+/// `Row.jsx` in the other implementations.
 fn table_row(
   row : Row,
   selected : @delta.Atom[Bool],
   on_select : (Row) -> Unit,
   on_remove : (Row) -> Unit,
 ) -> @facet.ViewNode {
-  @facet.tr()
-  ..class("row")
-  ..rx_class_toggle("selected", selected)
-  ..children([
-    @facet.td()..class("c-id")..text(row.id.to_string()) |> @facet.view,
-    @facet.td()
-    ..class("c-name")
-    ..child_el(
-      @facet.button()
-      ..class("name")
-      ..attr("type", "button")
-      ..rx_text(row.name)
-      ..on_click(_ => on_select(row)),
-    )
-    |> @facet.view,
-    @facet.td()
-    ..class("c-status")
-    ..child_el(
-      @facet.span()
-      ..rx_class_fn(() => "badge " + row.status.get())
-      ..rx_text(row.status),
-    )
-    |> @facet.view,
-    @facet.td()
-    ..class("c-amount")
-    ..rx_text_fn(() => @shared.format_amount(row.amount.get()))
-    |> @facet.view,
-    @facet.td()
-    ..class("c-actions")
-    ..child_el(
-      @facet.button()
-      ..class("remove")
-      ..attr("type", "button")
-      ..text("Remove")
-      ..on_click(_ => on_remove(row)),
-    )
-    |> @facet.view,
-  ])
-  |> @facet.view
+  @facet.component(name="Row", fn(_ctx) {
+    @facet.tr()
+    ..class("row")
+    ..rx_class_toggle("selected", selected)
+    ..children([
+      @facet.td()..class("c-id")..text(row.id.to_string()) |> @facet.view,
+      @facet.td()
+      ..class("c-name")
+      ..child_el(
+        @facet.button()
+        ..class("name")
+        ..attr("type", "button")
+        ..rx_text(row.name)
+        ..on_click(_ => on_select(row)),
+      )
+      |> @facet.view,
+      @facet.td()
+      ..class("c-status")
+      ..child_el(
+        @facet.span()
+        ..rx_class_fn(() => "badge " + row.status.get())
+        ..rx_text(row.status),
+      )
+      |> @facet.view,
+      @facet.td()
+      ..class("c-amount")
+      ..rx_text_fn(() => @shared.format_amount(row.amount.get()))
+      |> @facet.view,
+      @facet.td()
+      ..class("c-actions")
+      ..child_el(
+        @facet.button()
+        ..class("remove")
+        ..attr("type", "button")
+        ..text("Remove")
+        ..on_click(_ => on_remove(row)),
+      )
+      |> @facet.view,
+    ])
+    |> @facet.view
+  })
 }
 
 ///|
@@ -124,11 +128,10 @@ fn sort_button(
   label : String,
   key : String,
   sort_key : @delta.Atom[String],
-  sort_dir : @delta.Atom[Int],
+  sort_dir : @delta.Atom[Int32],
   on_sort : (String) -> Unit,
 ) -> @facet.ViewNode {
-  @facet.th()
-  ..child_el(
+  @facet.th()..child_el(
     @facet.button()
     ..id(id)
     ..class("sort")
@@ -151,7 +154,11 @@ fn sort_button(
 }
 
 ///|
-fn toolbar_button(id : String, label : String, handler : () -> Unit) -> @facet.ViewNode {
+fn toolbar_button(
+  id : String,
+  label : String,
+  handler : () -> Unit,
+) -> @facet.ViewNode {
   @facet.button()
   ..id(id)
   ..attr("type", "button")
@@ -254,11 +261,12 @@ fn main {
       @facet.table()
       ..class("grid")
       ..children([
-        @facet.thead()
-        ..child_el(
+        @facet.thead()..child_el(
           @facet.tr()..children([
             sort_button("sort-id", "#", "id", sort_key, sort_dir, sort_by),
-            sort_button("sort-name", "Name", "name", sort_key, sort_dir, sort_by),
+            sort_button(
+              "sort-name", "Name", "name", sort_key, sort_dir, sort_by,
+            ),
             @facet.th()..text("Status") |> @facet.view,
             sort_button(
               "sort-amount", "Amount", "amount", sort_key, sort_dir, sort_by,
@@ -267,8 +275,7 @@ fn main {
           ]),
         )
         |> @facet.view,
-        @facet.tbody()
-        ..rx_list(with_selection, fn(pair) {
+        @facet.tbody()..rx_list(with_selection, fn(pair) {
           let (row, is_selected) = pair
           table_row(row, is_selected, select, remove)
         })
