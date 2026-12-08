@@ -4,7 +4,10 @@ The question this benchmark answers is: *if a competent team builds this screen 
 
 ## Rules for every implementation
 
-1. **Write production code.** Each implementation should pass a code review in a team that uses that framework. Use components where an application would: a `Row`, a `Field` and a recursive `TreeNode`. Do not inline everything into one giant template to save component overhead.
+1. **Write production code.** Each implementation should pass a code review in a team that uses that framework. Factor the UI into reusable units where an application would: a `Row`, a `Field` and a recursive `TreeNode`. Do not inline everything into one giant template to save overhead.
+   - Each unit takes the framework's standard reusable form: an SFC (Vue), a `.svelte` component (Svelte), a function component (Solid), a view function (facet).
+   - In facet, wrap a unit in `@facet.component` when it needs a `ComponentCtx`: when it owns derived state (`@delta.computed`) or reads context. `Field` and `TreeNode` do; the table row does not, so it is a plain view function, as in the `rx_list` example of facet's README.
+   - At runtime, Solid's `<Row/>` is a plain function call (`untrack(() => Row(props))`), and a Svelte 5 component is a function with a light component context. Neither adds a scope or a DOM marker per row, and neither does facet's view function. A Vue component is a real instance with its own render effect, and Vue 3 has no lighter form (its docs note that functional components no longer give a meaningful speed-up), so `Row.vue` stays an SFC.
 2. **Keep state reactive all the way down.** Every displayed field that can change (a row's name, status and amount; a file's size; a field's value) is reactive through the framework's standard mechanism for nested data:
    - deep `ref`/`reactive` (Vue);
    - `$state` (Svelte);
@@ -47,7 +50,7 @@ The question this benchmark answers is: *if a competent team builds this screen 
 | per-field validation | `@delta.computed` inside a `@facet.component` | `createMemo` in `Field` | `$derived` in `Field` | `computed` in `Field` |
 | conditional section | `@facet.show` | `<Show>` | `{#if}` | `v-if` |
 | shared tree state | `@facet.create_context` + `Context::provide` | `createContext` + `<Ctx value>` | `setContext` / `getContext` | `provide` / `inject` |
-| row / node components | `@facet.component(name="Row")`, `"Field"`, `"TreeNode"` | `Row`, `Field`, `TreeNode` function components | `.svelte` components | SFCs |
+| row / node units | `table_row` view function; `@facet.component` for `Field` and `TreeNode` | `Row`, `Field`, `TreeNode` function components | `.svelte` components | SFCs |
 | recursion | `tree_node` component calls itself | `TreeNode` renders `<TreeNode>` | `TreeNode.svelte` imports itself | `TreeNode.vue` refers to itself |
 
 ## Known asymmetries (disclosed, not "fixed")
@@ -58,15 +61,18 @@ The question this benchmark answers is: *if a competent team builds this screen 
   - In the tree, facet also compares per node, because `create_single_selection` works on an `RxList` and the tree is recursive.
 
   These are the frameworks' real costs.
-- **facet rows are components.** Rule 1 asks for a `Row` component everywhere, so the facet row is wrapped in `@facet.component`, matching `Row.vue`, `Row.svelte` and `Row.jsx`.
-  - facet's README renders `rx_list` rows with a plain builder function instead, which keeps facet's `CompactElementHost` fast path (no comment anchor per row).
-  - On the reference machine (5 samples) the plain-function variant was faster:
-    - clear: 4.7 ms vs 15.3 ms;
-    - replace: 47.7 ms vs 61.1 ms;
-    - search keystroke: 16.0 ms vs 21.2 ms;
-    - create: 45.4 ms vs 48.7 ms;
-    - the other operations were within noise.
-  - The results use the component version: the conservative choice, and the same structure as the other three.
+- **The facet row is a view function, not a `@facet.component`** (rule 1). Wrapping it in `@facet.component` costs a lot in today's facet:
+  - each component row mounts a `ComponentHost` with its own `OwnerScope` and a comment anchor;
+  - removal then goes through `Range.deleteContents` for every row, instead of the `CompactElementHost` path.
+
+  Measured on the reference machine (5 samples each, view function vs component):
+  - clear: 4.7 ms vs 15.3 ms;
+  - replace: 47.7 ms vs 61.1 ms;
+  - search keystroke: 16.0 ms vs 21.2 ms;
+  - create: 45.4 ms vs 48.7 ms;
+  - the other operations were within noise.
+
+  This cost applies to any facet list row that does need a component (one that reads context or owns a computed). It is a facet issue to fix, not something to hide; see the commit history for the component variant.
 - **Expanded state** in the tree is an `expanded[id]` map in shared state for Solid, Svelte and Vue, and an atom per folder for facet. Both forms are fine-grained (one dependency per folder).
 - **Reconciliation:** facet's list layer does not do keyed reconciliation when a derived list is *replaced*; a `ReplaceAll` patch remounts every row. That is why sorting is defined as an in-place reorder for everyone (rule 3), which is also the more common behaviour in grids. A "sorted copy" scenario would show the difference, but every implementation would then need a second, different state shape.
 - **Memory management:** facet pays for explicit `dispose()` of atoms when rows are replaced, cleared or removed. The garbage-collected frameworks pay later, in GC. GC that happens inside the measured window is counted (see METHODOLOGY).

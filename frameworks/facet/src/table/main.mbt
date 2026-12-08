@@ -71,55 +71,58 @@ fn compare_rows(key : String, dir : Int32) -> (Row, Row) -> Int32 {
 }
 
 ///|
-/// The Row component (one per visible row), like `Row.vue` / `Row.svelte` /
-/// `Row.jsx` in the other implementations.
+/// The reusable Row unit (one per visible row), the counterpart of
+/// `Row.vue` / `Row.svelte` / `Row.jsx`. It is a plain view function, the form
+/// facet's README uses for `rx_list` rows: the row needs no `ComponentCtx`
+/// (no context, lifecycle hooks or owned derived state), and a single-element
+/// row then mounts as a `CompactElementHost`, which owns and disposes its
+/// bindings and listeners. (Solid's and Svelte's row components are likewise
+/// plain function calls at runtime.)
 fn table_row(
   row : Row,
   selected : @delta.Atom[Bool],
   on_select : (Row) -> Unit,
   on_remove : (Row) -> Unit,
 ) -> @facet.ViewNode {
-  @facet.component(name="Row", fn(_ctx) {
-    @facet.tr()
-    ..class("row")
-    ..rx_class_toggle("selected", selected)
-    ..children([
-      @facet.td()..class("c-id")..text(row.id.to_string()) |> @facet.view,
-      @facet.td()
-      ..class("c-name")
-      ..child_el(
-        @facet.button()
-        ..class("name")
-        ..attr("type", "button")
-        ..rx_text(row.name)
-        ..on_click(_ => on_select(row)),
-      )
-      |> @facet.view,
-      @facet.td()
-      ..class("c-status")
-      ..child_el(
-        @facet.span()
-        ..rx_class_fn(() => "badge " + row.status.get())
-        ..rx_text(row.status),
-      )
-      |> @facet.view,
-      @facet.td()
-      ..class("c-amount")
-      ..rx_text_fn(() => @shared.format_amount(row.amount.get()))
-      |> @facet.view,
-      @facet.td()
-      ..class("c-actions")
-      ..child_el(
-        @facet.button()
-        ..class("remove")
-        ..attr("type", "button")
-        ..text("Remove")
-        ..on_click(_ => on_remove(row)),
-      )
-      |> @facet.view,
-    ])
-    |> @facet.view
-  })
+  @facet.tr()
+  ..class("row")
+  ..rx_class_toggle("selected", selected)
+  ..children([
+    @facet.td()..class("c-id")..text(row.id.to_string()) |> @facet.view,
+    @facet.td()
+    ..class("c-name")
+    ..child_el(
+      @facet.button()
+      ..class("name")
+      ..attr("type", "button")
+      ..rx_text(row.name)
+      ..on_click(_ => on_select(row)),
+    )
+    |> @facet.view,
+    @facet.td()
+    ..class("c-status")
+    ..child_el(
+      @facet.span()
+      ..rx_class_fn(() => "badge " + row.status.get())
+      ..rx_text(row.status),
+    )
+    |> @facet.view,
+    @facet.td()
+    ..class("c-amount")
+    ..rx_text_fn(() => @shared.format_amount(row.amount.get()))
+    |> @facet.view,
+    @facet.td()
+    ..class("c-actions")
+    ..child_el(
+      @facet.button()
+      ..class("remove")
+      ..attr("type", "button")
+      ..text("Remove")
+      ..on_click(_ => on_remove(row)),
+    )
+    |> @facet.view,
+  ])
+  |> @facet.view
 }
 
 ///|
