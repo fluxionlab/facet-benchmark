@@ -1,0 +1,44 @@
+/* One stylesheet for every implementation. No framework-scoped CSS is used,
+   so style recalculation and layout cost are identical for identical DOM. */
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: #1f2328; background: #fff; }
+button { font: inherit; padding: 4px 10px; border: 1px solid #d0d7de; border-radius: 6px; background: #f6f8fa; cursor: pointer; }
+input, select, textarea { font: inherit; padding: 4px 8px; border: 1px solid #d0d7de; border-radius: 6px; }
+.app { padding: 16px; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+
+/* table scenario */
+.grid { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.grid th:nth-child(1) { width: 70px; }
+.grid th:nth-child(3) { width: 100px; }
+.grid th:nth-child(4) { width: 120px; }
+.grid th:nth-child(5) { width: 100px; }
+.grid td { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.grid th, .grid td { padding: 4px 8px; border-bottom: 1px solid #eaeef2; text-align: left; }
+.grid th button.sort { border: 0; background: none; padding: 0; font-weight: 600; }
+.grid .c-amount { text-align: right; font-variant-numeric: tabular-nums; }
+.grid tr.selected { background: #ddf4ff; }
+.grid button.name { border: 0; background: none; padding: 0; color: #0969da; }
+.badge { display: inline-block; padding: 0 8px; border-radius: 999px; font-size: 12px; }
+.badge.active { background: #dafbe1; color: #1a7f37; }
+.badge.paused { background: #fff8c5; color: #9a6700; }
+.badge.error { background: #ffebe9; color: #cf222e; }
+.summary { color: #57606a; }
+
+/* form scenario */
+.form { display: grid; grid-template-columns: 1fr 280px; gap: 24px; }
+.form fieldset { border: 1px solid #d0d7de; border-radius: 6px; margin: 0 0 12px; }
+.field { display: grid; grid-template-columns: 160px 1fr; gap: 4px 12px; align-items: center; margin: 6px 0; }
+.field .error { grid-column: 2; color: #cf222e; font-size: 12px; }
+.field.invalid input, .field.invalid select { border-color: #cf222e; }
+.side { position: sticky; top: 16px; align-self: start; }
+
+/* tree scenario */
+.tree { list-style: none; padding-left: 0; margin: 0; }
+.tree .tree { padding-left: 18px; }
+.node { display: flex; gap: 6px; align-items: center; padding: 1px 4px; border-radius: 4px; }
+.node .toggle { width: 22px; padding: 0; }
+.node.selected { background: #ddf4ff; }
+.dark .node { color: #e6edf3; }
+.dark { background: #0d1117; }
+.node .size { color: #57606a; margin-left: auto; font-variant-numeric: tabular-nums; }

@@ -1,0 +1,82 @@
+# Methodology
+
+## Builds
+
+- Each implementation is built by [scripts/build.mjs](../scripts/build.mjs) with **Vite 8** in production mode. All four use the same settings:
+  - target `es2022`;
+  - the Oxc minifier;
+  - no module-preload polyfill;
+  - the same HTML shell and the same `shared/styles.css`.
+- facet is first compiled by `moon build --target js --release` into an ES module. Vite then bundles and minifies that module like any other JS, so MoonBit output goes through the same minifier as the rest.
+- Production mode was checked by grepping the bundles for dev-only markers. They contain none of Vue's `[Vue warn]` messages, Svelte's `add_locations`, Solid's dev graph hooks or HMR code. Svelte keeps short `https://svelte.dev/e/<code>` error URLs in production builds; this is its normal production output.
+- Every scenario page is a separate entry. The JS frameworks share one chunk per framework (the runtime plus `shared/data.js`) across their three pages. facet emits one self-contained bundle per page.
+
+## Browser
+
+- [Playwright](https://playwright.dev) drives **full Chromium** (`channel: 'chromium'`, new headless mode). The stripped `chrome-headless-shell` is not used, so style, layout and paint go through the same pipeline as desktop Chrome.
+- Flags: `--disable-renderer-backgrounding` and `--disable-background-timer-throttling`, plus `--expose-gc`.
+- Viewport 1280×800, device scale factor 1.
+- `--cpu N` applies `Emulation.setCPUThrottlingRate` to every page, which approximates slower hardware.
+
+## One sample
+
+1. Open a **fresh browser context**, which gives a fresh renderer process, no cache and no state left from other frameworks. Load the scenario page and wait for the app to render.
+2. Run `prepare`. It sets up state and repeats the operation **5 times** as a warm-up, so the measured run is not the first execution of that code path. That matches a long-lived application. Each step is a real input event, followed by a frame (`requestAnimationFrame` → `setTimeout 0`).
+3. Force a full GC (`HeapProfiler.collectGarbage`), wait for another frame and stay idle for 50 ms.
+4. Start a Chrome trace (`devtools.timeline`, `disabled-by-default-devtools.timeline`, `v8`, `toplevel`).
+5. Dispatch **one real input event** through Playwright, which uses CDP `Input.dispatch*`. The browser handles it like a user's click or key press: hit testing, focus, `mousedown`/`mouseup`/`click` or `keydown`/`input`, the framework's handlers, and so on.
+6. Poll the operation's **postcondition** (after 150 ms, then every 50 ms). Then let a frame pass and stop the trace.
+7. Reject the sample if the postcondition never holds, if the page logged an error, or if the trace does not contain exactly one anchor event. A cell is retried up to 3 times, and the run aborts if it still fails.
+
+## The metric
+
+[bench/trace.mjs](../bench/trace.mjs) analyses the trace on the page's `CrRendererMain` thread:
+
+- **Window:** it starts at the `EventDispatch` of the anchor event (`click` for clicks, `keydown` for key presses). It ends at the end of the **first `Paint` that starts after the handler returns**, which is the frame that shows the result.
+- **total:** the union of all `RunTask` intervals inside the window, so it is **main-thread busy time**, not wall-clock time.
+  - Idle gaps, such as waiting for the next vsync, are excluded. A framework that happens to finish just before or just after a frame boundary is not rewarded or punished.
+  - Everything the interaction caused on the main thread is included: handlers, microtasks (Solid and Vue flush there), `requestAnimationFrame` callbacks, style, layout, paint, and **GC that lands in the window**.
+- **render:** the union of `UpdateLayoutTree`, `Layout`, `PrePaint`, `Paint`, `Layerize`, `Commit`, `UpdateLayer`, `HitTest` and intersection-observer work. This counts both work in the frame and layout that JS forced.
+- **script:** the union of JS-related events (`EventDispatch`, `FunctionCall`, `RunMicrotasks`, `TimerFire`, `FireAnimationFrame`, `EvaluateScript`, module evaluation) **minus** the render intervals. Style or layout forced from inside JS is counted once, as render.
+- `total` ≥ `script` + `render`. The rest is browser bookkeeping in the task: input routing, event-loop overhead and similar.
+
+Rasterization and compositing run on other threads (and the GPU process), so they are not included. Those costs depend almost entirely on the resulting DOM, which is identical across implementations.
+
+## Ordering and statistics
+
+- **Interleaving:** samples are taken in rounds. In each round, every operation is measured once per framework, in a framework order that is shuffled deterministically per round and operation. Drift over time (thermal state, background activity) therefore spreads across frameworks instead of landing on one.
+- **Statistics:** each cell reports the **median**, half the interquartile range (±) and the ratio to the fastest median in its row. The results JSON keeps every raw sample (`total`, `script`, `render`, `gc`, `wall`) for further analysis.
+- **Default sample count:** 10 per cell. Treat differences below about 10%, or within the ± ranges, as noise. Use `--samples 20` or more for finer comparisons.
+
+## Correctness gate
+
+[bench/verify.mjs](../bench/verify.mjs) runs each scenario's scripted walk-through in every implementation. After every step it takes a normalized snapshot of `#app` ([bench/snapshot.mjs](../bench/snapshot.mjs)) and compares it with the first implementation.
+
+Normalization ignores only what cannot change the work the browser has to do in a meaningful way:
+- comment nodes (frameworks use them as anchors);
+- how text is split across adjacent text nodes;
+- whitespace runs;
+- class token order;
+- the value of boolean attributes (`novalidate` versus `novalidate=""`).
+
+Form controls are compared by their live `value` and `checked` properties rather than their attributes.
+
+`npm run bench` runs the gate first and refuses to measure if any step differs.
+
+## Startup
+
+- **Bytes:** every JS and CSS file the page's HTML references, raw (minified), gzip level 9 and brotli quality 11.
+- **Cold load:** fresh context, traced navigation, with framework order rotated per round. Three numbers are taken:
+  - **FCP:** `navigationStart` → `firstContentfulPaint`;
+  - **busy:** main-thread `RunTask` time before FCP;
+  - **script:** compile, evaluate and run time before FCP.
+
+  The pages are served from `127.0.0.1` with caching disabled, so network time is close to zero. This measures parse, compile and initial render cost, not download time.
+
+## Threats to validity
+
+- One engine (Chromium) and one machine per results file. Relative results can differ on other CPUs and in other engines.
+- Tracing adds a small, roughly constant overhead to every implementation.
+- The end of main-thread `Paint` is not the moment pixels appear. It is the last main-thread work for the frame, which is what a framework can influence.
+- Medium-sized DOMs (about 1,000 rows or nodes) mean browser rendering is a large share of most numbers. That is realistic, but it compresses the differences between frameworks. The script column isolates the framework's share.
+- The implementations were written by one person. Reviews from each framework's community are welcome; see [RULES.md](RULES.md).

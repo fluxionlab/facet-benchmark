@@ -1,0 +1,11 @@
+import {
+  "fluxionlab/delta",
+  "fluxionlab/facet",
+  "bench/facet_apps/shared",
+}
+
+pkgtype(kind: "executable")
+
+options(
+  link: { "js": { "format": "esm" } },
+)

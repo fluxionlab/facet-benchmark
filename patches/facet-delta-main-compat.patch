@@ -1,0 +1,13 @@
+diff --git a/src/core/rx_list.mbt b/src/core/rx_list.mbt
+index 0a390ae..9da1f43 100644
+--- a/src/core/rx_list.mbt
++++ b/src/core/rx_list.mbt
+@@ -1190,7 +1190,7 @@ fn[T] apply_replace_all_patch(
+ 
+ ///|
+ fn apply_reorder_patch(host : RxListHost, info : @delta.ReorderInfo) -> Unit {
+-  let moves = info.moves
++  let moves = info.moves()
+   let mlen = moves.length()
+   if info.moved_count == 0 || mlen == 0 {
+     return

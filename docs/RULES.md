@@ -1,0 +1,59 @@
+# Implementation rules
+
+The question this benchmark answers is: *if a competent team builds this screen the way the framework's documentation teaches, how much work does the browser do?* It is not asking how fast someone who knows the benchmark can make it. Every rule below follows from that question.
+
+## Rules for every implementation
+
+1. **Write production code.** Each implementation should pass a code review in a team that uses that framework. Use components where an application would: a `Row`, a `Field` and a recursive `TreeNode`. Do not inline everything into one giant template to save component overhead.
+2. **Keep state reactive all the way down.** Every displayed field that can change (a row's name, status and amount; a file's size; a field's value) is reactive through the framework's standard mechanism for nested data:
+   - deep `ref`/`reactive` (Vue);
+   - `$state` (Svelte);
+   - `createStore` (Solid);
+   - one `@delta.Atom` per mutable field (facet).
+
+   **Not allowed:** opting rows out of reactivity (`shallowRef`, `markRaw`, `$state.raw`, plain objects in a signal, non-reactive snapshots) and then forcing updates by replacing whole objects or arrays. Those are escape hatches that real code reaches for only after profiling, and they would change what is being compared.
+3. **Mutate the way the app would.** Updates edit the existing objects in place. Removing a row splices the list. Sorting reorders the list in place.
+4. **Derive with the framework's derivation primitives:**
+   - `computed` (Vue);
+   - `$derived` (Svelte);
+   - `createMemo` / `createProjection` (Solid);
+   - `@delta.computed`, `@delta.filter` and `@delta.reduce_to_atom` (facet).
+
+   Do not maintain derived values by hand in event handlers.
+5. **Key lists by identity.** Use `:key="row.id"`, `{#each … (row.id)}`, `<For>` (which keys by reference), or facet's `RxList` items with `Eq`/`Hash` by id.
+6. **Handle events the normal way.** Bind handlers on the elements, as the framework's tutorial does. Do not add hand-written event delegation, such as one `tbody` listener that reads `data-id`. A framework that delegates events internally (Solid, Svelte) keeps that as part of its design.
+7. **Never touch the DOM.** No `document.querySelector`, `textContent`, `classList`, `innerHTML` or manual `requestAnimationFrame` batching in application code.
+8. **Batch only the way the framework's docs tell you to.**
+   - Vue, Svelte and Solid batch automatically.
+   - In facet, grouping is explicit: you wrap several writes in `@delta.batch`, as delta's README shows. The facet implementation does this in exactly the handlers that write many signals at once (load, update, clear, expand or collapse all, sync, form load and reset).
+9. **Clean up as a long-lived app must.** delta's signals live in a runtime arena. Rows and atoms that leave the application are released with `dispose()`. Skipping that would leak memory in a real app, so it is part of the measured cost.
+10. **Share everything that isn't framework code.** All four implementations use:
+    - the same data generators, sort comparators and formatters (`shared/data.js`, with an equivalent MoonBit port for facet);
+    - the same stylesheet;
+    - the same bundler, minifier and build target.
+
+    Only the UI layer differs.
+11. **Prove equivalence.** The normalized DOM must match the other implementations after every step of the verify walk-through (`npm run verify`).
+
+## Framework-specific idioms used
+
+| concern | facet | Solid 2 | Svelte 5 | Vue 3.5 |
+|---|---|---|---|---|
+| list state | `@delta.rx_list` of rows whose fields are `Atom`s | `createStore({ rows })`, draft setters `setState(s => …)` | `$state([])` (deep proxy) | `ref([])` (deep) |
+| filtered view / total | `@delta.filter`, `@delta.reduce_to_atom` | `createMemo` | `$derived` | `computed` |
+| selection | `@delta.create_single_selection` | `createProjection` selection map (the 2.0 successor of `createSelector`) | `selected={row.id === selectedId}` prop | `:selected="row.id === selectedId"` prop (Vue's [props stability](https://vuejs.org/guide/best-practices/performance.html#props-stability) guidance) |
+| sort | `RxList::sort_self` (keyed move) | `s.rows.sort(...)` in a draft | `rows.sort(...)` | `rows.value.sort(...)` |
+| form binding | `rx_value` / `rx_checked` + `on_input` / `on_change` | `value` + `onInput` → store setter | `bind:value` + `$bindable` | `v-model` + `defineModel` |
+| per-field validation | `@delta.computed` inside a `@facet.component` | `createMemo` in `Field` | `$derived` in `Field` | `computed` in `Field` |
+| conditional section | `@facet.show` | `<Show>` | `{#if}` | `v-if` |
+| shared tree state | `@facet.create_context` + `Context::provide` | `createContext` + `<Ctx value>` | `setContext` / `getContext` | `provide` / `inject` |
+| recursion | `tree_node` component calls itself | `TreeNode` renders `<TreeNode>` | `TreeNode.svelte` imports itself | `TreeNode.vue` refers to itself |
+
+## Known asymmetries (disclosed, not "fixed")
+
+- **Selection:** Svelte and Vue have no built-in selector primitive. Their documented pattern compares ids in each row or node, so a selection change re-evaluates one comparison per row. Solid's `createProjection` and delta's `create_single_selection` notify only the two rows that change. In the tree, facet also compares per node, because `create_single_selection` works on an `RxList` and the tree is recursive. These are the frameworks' real costs.
+- **Expanded state** in the tree is an `expanded[id]` map in shared state for Solid, Svelte and Vue, and an atom per folder for facet. Both forms are fine-grained (one dependency per folder).
+- **Reconciliation:** facet's list layer does not do keyed reconciliation when a derived list is *replaced*; a `ReplaceAll` patch remounts every row. That is why sorting is defined as an in-place reorder for everyone (rule 3), which is also the more common behaviour in grids. A "sorted copy" scenario would show the difference, but every implementation would then need a second, different state shape.
+- **Memory management:** facet pays for explicit `dispose()` of atoms when rows are replaced, cleared or removed. The garbage-collected frameworks pay later, in GC. GC that happens inside the measured window is counted (see METHODOLOGY).
+
+If you think an implementation is not idiomatic, or that one of these choices is unfair, please open an issue with a link to the framework's own docs. Implementations that pass `npm run verify` and follow these rules will be merged.
