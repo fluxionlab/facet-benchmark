@@ -1,4 +1,4 @@
-# frontend-scenario-bench
+# facet-benchmark
 
 A reproducible performance comparison of **[facet](https://github.com/fluxionlab/facet)** (a MoonBit UI framework) with **Solid 2**, **Vue 3** and **Svelte 5**. It measures the work real applications do, and every implementation is written the way its framework's documentation teaches.
 
@@ -44,6 +44,10 @@ Prerequisites:
 - Node ≥ 22.12
 - git
 - the [MoonBit toolchain](https://www.moonbitlang.com/download/) (`moon` on `PATH` or in `~/.moon/bin`). Tested with `moon 0.1.20261207` and `moonc v1.0.0-rc2+ca74ebe6d`; every results file records the versions it used.
+
+```bash
+git clone https://github.com/fluxionlab/facet-benchmark.git && cd facet-benchmark
+```
 
 ```bash
 npm ci
@@ -147,6 +151,7 @@ Pull requests are welcome, especially from people who know one of these framewor
 复现步骤：
 
 ```bash
+git clone https://github.com/fluxionlab/facet-benchmark.git && cd facet-benchmark
 npm ci && npm run setup:browser && npm run setup:facet && npm run build && npm run bench
 ```
 
