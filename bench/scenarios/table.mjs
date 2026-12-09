@@ -1,6 +1,7 @@
 import { click, press, repeat, typeText } from '../actions.mjs';
 
 const W = 5; // warm-up repetitions before every measured operation
+const rowCount = (n) => new Function(`return document.querySelectorAll('tbody > tr').length === ${n}`);
 
 export default {
   name: 'table',
@@ -114,4 +115,49 @@ export default {
       expect: () => document.querySelectorAll('tbody > tr').length === 0,
     },
   ],
+
+  // Memory script (bench/memory.mjs): checkpoints are measured in order, in
+  // one page. Hidden checkpoints only feed the derived values.
+  memory: {
+    neutral: 'p.summary',
+    checkpoints: [
+      { name: 'ready', title: 'Ready (empty table)', steps: [], expect: rowCount(0) },
+      { name: 'rows', title: '1,000 rows', mounted: true, steps: [click('#load')], expect: rowCount(1000) },
+      {
+        name: 'session',
+        title: '1,000 rows after a session (10 live updates, 3 selections, 2 sorts, a search, 5 reloads)',
+        mounted: true,
+        steps: [
+          ...repeat(10, click('#update')),
+          ...[2, 4, 6].map((i) => click(`tbody > tr:nth-child(${i}) button.name`)),
+          click('#sort-amount'),
+          click('#sort-id'),
+          typeText('#search', 'h'),
+          press('#search', 'Backspace'),
+          ...repeat(5, click('#load')),
+        ],
+        expect: rowCount(1000),
+      },
+      {
+        name: 'cleared',
+        title: 'Cleared, after 10 load/clear cycles',
+        steps: [click('#clear'), ...repeat(9, click('#load'), click('#clear'))],
+        expect: rowCount(0),
+      },
+      { name: 'rowsWarm', title: '1,000 rows, after 10 cycles', hidden: true, mounted: true, steps: [click('#load')], expect: rowCount(1000) },
+      { name: 'cycled50', title: 'Cleared, after 50 cycles', hidden: true, steps: [click('#clear'), ...repeat(39, click('#load'), click('#clear'))], expect: rowCount(0) },
+      { name: 'cycled100', title: 'Cleared, after 100 cycles', hidden: true, steps: repeat(50, click('#load'), click('#clear')), expect: rowCount(0) },
+      {
+        name: 'peak',
+        title: 'Cleared, after a 2,000-row peak (load + 5 appends)',
+        steps: [click('#load'), ...repeat(5, click('#append')), click('#clear')],
+        expect: rowCount(0),
+      },
+    ],
+    derived: [
+      { name: 'perRowFirst', title: 'JS heap per row, first load (KB; incl. one-time code)', unit: 'KB', ratio: true, compute: (c) => (c.rows.js - c.ready.js) / 1000 / 1024 },
+      { name: 'perRowWarm', title: 'JS heap per row, warm (KB; after 10 cycles)', unit: 'KB', ratio: true, compute: (c) => (c.rowsWarm.js - c.cleared.js) / 1000 / 1024 },
+      { name: 'growth', title: 'JS heap growth per load/clear cycle, cycles 51–100 (KB; leak upper bound)', unit: 'KB', compute: (c) => (c.cycled100.js - c.cycled50.js) / 50 / 1024 },
+    ],
+  },
 };

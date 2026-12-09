@@ -10,6 +10,8 @@ Every timed operation has three parts:
 - `run`: exactly one real input event (a click or a key press), which is the event that gets measured;
 - `expect`: a postcondition on the DOM. A sample whose postcondition fails is rejected.
 
+Each scenario also has a **memory script** (`memory` in the same file). It is a sequence of checkpoints reached with the same real inputs, and at each one the runner measures the JS heap, the Blink heap and the DOM counters after a forced GC; see [METHODOLOGY.md](METHODOLOGY.md#memory). States marked † only feed the per-unit and growth values and are not shown as rows of their own.
+
 Why these scenarios: they are the three shapes most front-end work falls into, namely collections (grids and lists), input-heavy forms, and recursive or hierarchical UI with shared state. Within each one, the operations are things a user actually does. They are not artificial stress patterns such as swapping two distant rows or rebuilding 10,000 rows.
 
 ---
@@ -53,6 +55,20 @@ Behaviour:
 | append | 5 × (load, append), load | click `#append` | 1,200 rows |
 | clear | 5 × (load, clear), load | click `#clear` | 0 rows |
 
+Memory script:
+
+| checkpoint | steps (after the previous checkpoint) | postcondition |
+|---|---|---|
+| ready | none | 0 rows |
+| 1,000 rows | load | 1,000 rows |
+| after a session | 10 × update, select rows 2, 4 and 6, sort by amount then by id, type "h" then Backspace, 5 × load | 1,000 rows |
+| cleared after 10 cycles | clear, 9 × (load, clear) | 0 rows |
+| 1,000 rows, warm † | load | 1,000 rows |
+| cleared after 50 / 100 cycles † | clear, 39 × (load, clear) / 50 × (load, clear) | 0 rows |
+| cleared after a 2,000-row peak | load, 5 × append, clear | 0 rows |
+
+Per row: *first* = (1,000 rows − ready) / 1,000 and *warm* = (1,000 rows, warm − cleared after 10 cycles) / 1,000. Growth = (after 100 − after 50 cycles) / 50.
+
 ## form: settings / checkout form
 
 - `form.form[novalidate]` contains `#load`, `#reset`, four `<fieldset>` sections of 12 fields each, and `#ship-toggle` (a checkbox).
@@ -84,6 +100,19 @@ Behaviour:
 | reset | 5 × (load, reset), load | click `#reset` | `29 errors` |
 | show | 5 × (toggle on, off) | click `#ship-toggle` | 12 shipping fields mounted |
 | hide | 5 × (toggle on, off), toggle on | click `#ship-toggle` | `#shipping` removed |
+
+Memory script:
+
+| checkpoint | steps (after the previous checkpoint) | postcondition |
+|---|---|---|
+| ready | none | 48 fields |
+| after a session | load, type "abc" into `#f0`, type "x" into `#f1`, tick `#f4`, reset, load | `0 errors` |
+| section shown | toggle on | 60 fields |
+| hidden after 10 cycles | toggle off, 9 × (on, off) | `#shipping` removed |
+| section shown, warm † | toggle on | 60 fields |
+| hidden after 50 / 100 cycles † | off, 39 × (on, off) / 50 × (on, off) | `#shipping` removed |
+
+Per shipping field: *first* = (section shown − after a session) / 12 and *warm* = (shown, warm − hidden after 10 cycles) / 12. Growth = (after 100 − after 50 cycles) / 50.
 
 ## tree: file explorer
 
@@ -121,6 +150,19 @@ Behaviour:
 | select | expand all, select 5 files | click another file's name | exactly that node selected |
 | unit | expand all, 5 × (unit, unit) | click `#unit` | sizes shown in MB |
 | sync | expand all, 5 × sync | click `#sync` | third size label is `22.3 KB` |
+
+Memory script:
+
+| checkpoint | steps (after the previous checkpoint) | postcondition |
+|---|---|---|
+| ready | none | 5 nodes |
+| expanded | expand all | 1,055 nodes |
+| after a session | select 3 files, 2 × unit, 10 × sync, close and reopen folder-1 | 1,055 nodes |
+| collapsed after 10 cycles | collapse all, 9 × (expand all, collapse all) | 5 nodes |
+| expanded, warm † | expand all | 1,055 nodes |
+| collapsed after 50 / 100 cycles † | collapse all, 39 × (expand, collapse) / 50 × (expand, collapse) | 5 nodes |
+
+Per node: *first* = (expanded − ready) / 1,050 and *warm* = (expanded, warm − collapsed after 10 cycles) / 1,050. Growth = (after 100 − after 50 cycles) / 50.
 
 ## Startup
 

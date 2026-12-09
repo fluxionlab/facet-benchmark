@@ -14,6 +14,13 @@ A reproducible performance comparison of **[facet](https://github.com/fluxionlab
   - If an idiom costs performance, that cost is part of the result.
 - **A correctness gate before any timing.** Each scenario has a scripted walk-through, and after every step the normalized DOM must be identical across all implementations ([bench/verify.mjs](bench/verify.mjs)). `npm run bench` refuses to time implementations that don't match. Every timed operation also checks its postcondition, and a sample whose postcondition fails is rejected.
 - **Real input, measured from a trace.** Every sample is a real Playwright click or key press in Chromium. Its cost is read from a Chrome performance trace: main-thread time from the input event to the end of the next paint, split into script and rendering. See [docs/METHODOLOGY.md](docs/METHODOLOGY.md).
+- **Memory, not just speed.** For each scenario a memory script walks the app through named states and reads the heap after a forced GC at each one. The states are: ready, fully populated, after a realistic session, and emptied again after many cycles. The results include:
+  - the JS heap (V8) at every state;
+  - the cost per row, node or field, both on first mount and once warm;
+  - a leak check over 100 mount/unmount cycles;
+  - exact DOM node and event-listener counts, plus Blink's DOM heap.
+
+  A framework that is fast because it holds on to a lot of memory shows up here.
 - **Startup and size too.** The benchmark records minified, gzip and brotli JS size, first contentful paint, and main-thread work before first paint for every page.
 
 ## Scenarios
@@ -24,7 +31,9 @@ A reproducible performance comparison of **[facet](https://github.com/fluxionlab
 | **form** | Settings/checkout form: 48 controlled fields (text, email, numeric, select, checkbox) in 4 sections. Each field validates itself, the form shows error and changed counts plus a live preview, and an optional 12-field section can be shown | keystroke, load a record, reset (29 errors appear), show section, hide section |
 | **tree** | File explorer: recursive `TreeNode` component, 1,055 nodes when fully expanded. Expanded, selected and unit state is shared through context; folder sizes are derived from their subtrees | expand all, collapse all, expand one folder, select, change a context setting (unit), live size sync |
 
-[docs/SCENARIOS.md](docs/SCENARIOS.md) has each DOM contract and the exact definition of every operation.
+Each scenario also has a memory script that visits ready, populated, after-a-session and emptied states.
+
+[docs/SCENARIOS.md](docs/SCENARIOS.md) has each DOM contract and the exact definition of every operation and memory checkpoint.
 
 ## Frameworks and versions
 
@@ -70,7 +79,7 @@ npm run verify           # correctness gate only (also run automatically by benc
 ```
 
 ```bash
-npm run bench            # 10 samples per cell, all scenarios, plus startup & size
+npm run bench            # 10 samples per cell, all scenarios, plus memory, startup & size
 ```
 
 Useful options:
@@ -81,6 +90,14 @@ npm run bench -- --samples 20 --cpu 4                  # 4× CPU throttling (slo
 
 ```bash
 npm run bench -- --only table:filter,tree --frameworks facet,solid
+```
+
+```bash
+npm run bench -- --only table:memory,form:memory,tree:memory  # memory pass only (--memory-samples 5 by default)
+```
+
+```bash
+npm run bench -- --cpu 4 --skip-memory                 # heap contents don't depend on CPU speed
 ```
 
 ```bash
@@ -127,7 +144,7 @@ Pull requests are welcome, especially from people who know one of these framewor
 
 - **Client-side rendering only.** SSR, hydration, streaming and routing are out of scope.
 - **Chromium only, one desktop machine per results file.** CPU throttling approximates slower devices, but it is no substitute for running on them.
-- Memory is not measured yet.
+- Memory means the V8 and Blink heaps after a forced GC, plus DOM counters. Total process memory (strings and other malloc/PartitionAlloc memory, GPU) and peak memory during an operation are not measured. The GC column of the timing tables shows allocation pressure.
 - The scenarios are deliberately mid-sized: about 1,000 rows, 60 fields and 1,055 tree nodes. Every number includes Chromium's style, layout and paint work for the same DOM, so differences between frameworks are often smaller than the total.
 
 ## License
@@ -145,6 +162,7 @@ Pull requests are welcome, especially from people who know one of these framewor
   - 大表单：受控输入、逐字段校验、错误与改动计数、条件区块；
   - 文件树：递归组件、context 共享状态、派生的目录大小。
 - **只允许惯用写法**：每行、每个节点上展示的字段都保持框架常规的响应式，不允许丢弃响应式、手动操作 DOM 等"逃生舱"写法。完整规则见 [docs/RULES.md](docs/RULES.md)。
+- **同时测内存**：每个场景有一段内存脚本，依次经过就绪、数据加载完毕、一段典型操作之后、多次挂载/卸载后清空等状态。在每个状态强制 GC 后记录 JS 堆（V8）；再给出每行、每节点、每字段的内存成本（首次挂载和预热后各一个），以及 100 次挂载/卸载循环的泄漏检查，并附上 DOM 节点数、事件监听器数和 Blink DOM 堆。"快但吃内存"会在这里暴露出来。
 - **先验证正确性再计时**：每个场景有一段脚本化的操作流程，每一步之后四个实现的规范化 DOM 必须完全一致，否则拒绝计时。每次计时操作结束后还会检查后置条件。
 - **真实输入 + trace 测量**：用 Playwright 发出真实的点击和按键，从 Chrome trace 中读取"输入事件 → 下一次绘制"之间的主线程耗时，并拆分为脚本与渲染两部分。另外还测量包体积、首次内容绘制（FCP），以及 FCP 前的主线程工作量。
 

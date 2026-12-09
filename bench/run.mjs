@@ -3,6 +3,7 @@
 //
 //   node bench/run.mjs [--samples 10] [--cpu 1] [--only table:create,table:sort]
 //                      [--frameworks facet,vue] [--scenarios table] [--skip-verify]
+//                      [--memory-samples 5] [--skip-memory] [--skip-startup]
 //
 // Method (see docs/METHODOLOGY.md):
 //  * every sample runs in a fresh browser context (fresh page, cold caches),
@@ -10,6 +11,8 @@
 //  * `prepare` (state setup + warm-up) is untimed; then a forced GC, then
 //    a Chrome trace is recorded around the single measured real input event,
 //  * the op's postcondition must hold afterwards or the sample is rejected.
+// Memory (retained heap at named app states) is a separate pass, see
+// bench/memory.mjs; `--only table:memory` selects it alone.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,11 +25,12 @@ import { verify } from './verify.mjs';
 import { frameworkVersions, machine } from './env.mjs';
 import { summarize } from './stats.mjs';
 import { measureStartup } from './startup.mjs';
+import { measureMemory } from './memory.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 function parseArgs(argv) {
-  const o = { samples: 10, cpu: 1, frameworks: FRAMEWORKS, scenarios: undefined, only: null, verify: true, startup: true, out: null };
+  const o = { samples: 10, memorySamples: 5, cpu: 1, frameworks: FRAMEWORKS, scenarios: undefined, only: null, verify: true, startup: true, memory: true, out: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const next = () => argv[++i];
@@ -37,6 +41,8 @@ function parseArgs(argv) {
     else if (a === '--only') o.only = new Set(next().split(','));
     else if (a === '--skip-verify') o.verify = false;
     else if (a === '--skip-startup') o.startup = false;
+    else if (a === '--memory-samples') o.memorySamples = Number(next());
+    else if (a === '--skip-memory') o.memory = false;
     else if (a === '--out') o.out = next();
     else throw new Error(`unknown argument ${a}`);
   }
@@ -102,6 +108,7 @@ async function main() {
     samples: opts.samples,
     versions: frameworkVersions(),
     ops: {},
+    memory: null,
     startup: {},
   };
   const jobs = [];
@@ -117,7 +124,7 @@ async function main() {
   let done = 0;
   const t0 = Date.now();
   try {
-    for (let round = 0; round < opts.samples; round++) {
+    for (let round = 0; round < opts.samples && jobs.length; round++) {
       for (const { scenario, op, id } of jobs) {
         for (const fw of shuffle(frameworks, round * 31 + id.length)) {
           let sample;
@@ -135,6 +142,11 @@ async function main() {
       }
       const eta = ((Date.now() - t0) / done) * (total - done);
       console.log(`round ${round + 1}/${opts.samples} done (${done}/${total} samples, ~${Math.round(eta / 1000)}s left)`);
+    }
+    const memoryScenarios = scenarios.filter((s) => s.memory && (!opts.only || opts.only.has(s.name) || opts.only.has(`${s.name}:memory`)));
+    if (opts.memory && memoryScenarios.length) {
+      console.log('== memory');
+      result.memory = await measureMemory(browser, server.origin, frameworks, memoryScenarios, { samples: opts.memorySamples });
     }
     if (opts.startup) {
       console.log('== startup & bundle size');

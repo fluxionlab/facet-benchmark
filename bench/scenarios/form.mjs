@@ -62,4 +62,48 @@ export default {
       expect: () => document.getElementById('shipping') === null,
     },
   ],
+
+  memory: {
+    neutral: '#error-count',
+    checkpoints: [
+      { name: 'ready', title: 'Ready (48 fields)', mounted: true, steps: [], expect: () => document.querySelectorAll('.field').length === 48 },
+      {
+        name: 'session',
+        title: '48 fields after a session (load, edit 3 fields, reset, load)',
+        mounted: true,
+        steps: [click('#load'), typeText('#f0', 'abc'), typeText('#f1', 'x'), click('#f4'), click('#reset'), click('#load')],
+        expect: () => document.getElementById('error-count').textContent.trim() === '0 errors',
+      },
+      { name: 'shown', title: 'Shipping section shown (60 fields)', mounted: true, steps: [click('#ship-toggle')], expect: () => document.querySelectorAll('.field').length === 60 },
+      {
+        name: 'hidden',
+        title: 'Section hidden, after 10 show/hide cycles',
+        mounted: true,
+        steps: [click('#ship-toggle'), ...repeat(9, click('#ship-toggle'), click('#ship-toggle'))],
+        expect: () => document.getElementById('shipping') === null,
+      },
+      { name: 'shownWarm', title: 'Section shown, after 10 cycles', hidden: true, mounted: true, steps: [click('#ship-toggle')], expect: () => document.querySelectorAll('.field').length === 60 },
+      {
+        name: 'cycled50',
+        title: 'Section hidden, after 50 cycles',
+        hidden: true,
+        mounted: true,
+        steps: [click('#ship-toggle'), ...repeat(39, click('#ship-toggle'), click('#ship-toggle'))],
+        expect: () => document.getElementById('shipping') === null,
+      },
+      {
+        name: 'cycled100',
+        title: 'Section hidden, after 100 cycles',
+        hidden: true,
+        mounted: true,
+        steps: repeat(50, click('#ship-toggle'), click('#ship-toggle')),
+        expect: () => document.getElementById('shipping') === null,
+      },
+    ],
+    derived: [
+      { name: 'perFieldFirst', title: 'JS heap per shipping field, first show (KB; incl. one-time code)', unit: 'KB', ratio: true, compute: (c) => (c.shown.js - c.session.js) / 12 / 1024 },
+      { name: 'perFieldWarm', title: 'JS heap per shipping field, warm (KB; after 10 cycles)', unit: 'KB', ratio: true, compute: (c) => (c.shownWarm.js - c.hidden.js) / 12 / 1024 },
+      { name: 'growth', title: 'JS heap growth per show/hide cycle, cycles 51–100 (KB; leak upper bound)', unit: 'KB', compute: (c) => (c.cycled100.js - c.cycled50.js) / 50 / 1024 },
+    ],
+  },
 };

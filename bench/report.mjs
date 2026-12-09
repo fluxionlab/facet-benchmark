@@ -4,9 +4,16 @@ import fs from 'node:fs';
 
 const f1 = (x) => (x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1) : x.toFixed(2));
 const kb = (b) => (b / 1024).toFixed(1);
+const mb = (b) => (b / 1048576).toFixed(2);
+const k2 = (x) => (Math.abs(x) >= 10 ? x.toFixed(1) : x.toFixed(2));
 
 export function renderMarkdown(result) {
-  const fws = Object.keys(Object.values(result.ops)[0]?.results ?? Object.values(Object.values(result.startup)[0] ?? {})[0] ?? {});
+  const fws = Object.keys(
+    Object.values(result.ops)[0]?.results ??
+      Object.values(result.memory?.scenarios ?? {})[0]?.summary ??
+      Object.values(result.startup ?? {})[0] ??
+      {},
+  );
   const lines = [];
   lines.push(`Chromium ${result.browser.replace('Chromium ', '')} · ${result.machine.cpu} · ${result.machine.os} · CPU throttle ${result.cpuThrottle}x · ${result.samples} samples per cell`);
   const v = result.versions ?? {};
@@ -35,12 +42,13 @@ export function renderMarkdown(result) {
       });
       lines.push(`| ${entry.title} | ${cells.join(' | ')} |`);
     }
-    lines.push('', `<details><summary>script / render split (${scenario})</summary>`, '', `| operation | ${fws.map((f) => `${f} script / render`).join(' | ')} |`, `|---|${fws.map(() => '---:').join('|')}|`);
+    lines.push('', `<details><summary>script / render / GC split (${scenario})</summary>`, '', 'GC is the part of the total spent in V8 garbage collection during the interaction (it overlaps script).', '', `| operation | ${fws.map((f) => `${f} script / render / GC`).join(' | ')} |`, `|---|${fws.map(() => '---:').join('|')}|`);
     for (const [, entry] of entries) {
-      lines.push(`| ${entry.title} | ${fws.map((fw) => `${f1(entry.summary[fw].script.median)} / ${f1(entry.summary[fw].render.median)}`).join(' | ')} |`);
+      lines.push(`| ${entry.title} | ${fws.map((fw) => `${f1(entry.summary[fw].script.median)} / ${f1(entry.summary[fw].render.median)} / ${f1(entry.summary[fw].gc.median)}`).join(' | ')} |`);
     }
     lines.push('', '</details>');
   }
+  if (result.memory && Object.keys(result.memory.scenarios).length) renderMemory(result.memory, fws, lines);
   if (result.startup && Object.keys(result.startup).length) {
     lines.push('', '### startup & size', '', '| page | metric | ' + fws.join(' | ') + ' |', `|---|---|${fws.map(() => '---:').join('|')}|`);
     for (const [scenario, per] of Object.entries(result.startup)) {
@@ -53,6 +61,53 @@ export function renderMarkdown(result) {
     }
   }
   return lines.join('\n');
+}
+
+function renderMemory(memory, fws, lines) {
+  lines.push(
+    '',
+    '### memory',
+    '',
+    `JS heap (V8) in MB after a forced full GC, at each application state; lower is better. Median of ${memory.samples} samples <sub>±IQR/2</sub>, no CPU throttling (heap contents do not depend on CPU speed). ` +
+      `Every page, even an empty one, carries about ${mb(memory.floor.js.median)} MB that is not the app's (V8's context and built-ins, Playwright's injected script), so compare differences between columns rather than ratios of these totals.`,
+    '',
+    'Per-unit rows are differences between two states of the same page, so that floor cancels out. *First* is what the first mount added (including one-time costs: compiled code, pools and caches that stay allocated). *Warm* is the cost of mounting the same content again after 10 mount/unmount cycles. The growth row is measured over cycles 51–100, after JIT tiering has mostly settled, and is an upper bound on any leak.',
+  );
+  for (const [scenario, m] of Object.entries(memory.scenarios)) {
+    const shown = m.checkpoints.filter((c) => !c.hidden);
+    lines.push('', `#### ${scenario}`, '', `| state | ${fws.join(' | ')} |`, `|---|${fws.map(() => '---:').join('|')}|`);
+    for (const cp of shown) {
+      const meds = fws.map((fw) => m.summary[fw].checkpoints[cp.name].js.median);
+      const best = Math.min(...meds);
+      const cells = fws.map((fw, i) => {
+        const s = m.summary[fw].checkpoints[cp.name].js;
+        const txt = `${mb(s.median)} <sub>±${mb((s.p75 - s.p25) / 2)}</sub>`;
+        return meds[i] === best ? `**${txt}**` : txt;
+      });
+      lines.push(`| ${cp.title} | ${cells.join(' | ')} |`);
+    }
+    for (const d of m.derived) {
+      const meds = fws.map((fw) => m.summary[fw].derived[d.name].median);
+      const best = Math.min(...meds);
+      const cells = fws.map((fw, i) => {
+        const s = m.summary[fw].derived[d.name];
+        const txt = `${k2(s.median)} <sub>±${k2((s.p75 - s.p25) / 2)}</sub>${d.ratio ? ` (${(meds[i] / best).toFixed(2)})` : ''}`;
+        return d.ratio && meds[i] === best ? `**${txt}**` : txt;
+      });
+      lines.push(`| ${d.title} | ${cells.join(' | ')} |`);
+    }
+    lines.push('', `<details><summary>DOM side (${scenario})</summary>`, '');
+    lines.push('Live DOM nodes / JS event listeners (exact counts after GC), for every state the script visits:', '', `| state | ${fws.join(' | ')} |`, `|---|${fws.map(() => '---:').join('|')}|`);
+    for (const cp of m.checkpoints) {
+      lines.push(`| ${cp.title} | ${fws.map((fw) => `${m.summary[fw].checkpoints[cp.name].nodes.median} / ${m.summary[fw].checkpoints[cp.name].listeners.median}`).join(' | ')} |`);
+    }
+    const mounted = shown.filter((c) => c.mounted);
+    if (mounted.length && fws.every((fw) => Number.isFinite(m.summary[fw].checkpoints[mounted[0].name].dom.median))) {
+      lines.push('', 'Blink (DOM, style, layout) heap in MB, for states with the content mounted:', '', `| state | ${fws.join(' | ')} |`, `|---|${fws.map(() => '---:').join('|')}|`);
+      for (const cp of mounted) lines.push(`| ${cp.title} | ${fws.map((fw) => mb(m.summary[fw].checkpoints[cp.name].dom.median)).join(' | ')} |`);
+    }
+    lines.push('', '</details>');
+  }
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

@@ -4,6 +4,7 @@ const W = 5;
 const top = (n) => `.app > ul.tree > li:nth-child(${n})`;
 const sub = (a, b) => `${top(a)} > ul > li:nth-child(${b})`;
 const file = (a, b, c) => `${sub(a, b)} > ul > li:nth-child(${c})`;
+const nodeCount = (n) => new Function(`return document.querySelectorAll('.node').length === ${n}`);
 
 export default {
   name: 'tree',
@@ -72,4 +73,40 @@ export default {
       expect: () => document.querySelectorAll('.node .size')[2].textContent === '22.3 KB',
     },
   ],
+
+  memory: {
+    neutral: `${top(1)} > .node > .size`,
+    checkpoints: [
+      { name: 'ready', title: 'Ready (5 root folders)', steps: [], expect: nodeCount(5) },
+      { name: 'expanded', title: 'Expanded (1,055 nodes)', mounted: true, steps: [click('#expand-all')], expect: nodeCount(1055) },
+      {
+        name: 'session',
+        title: 'Expanded, after a session (3 selections, 2 unit switches, 10 size syncs, folder-1 closed and reopened)',
+        mounted: true,
+        steps: [
+          ...[2, 4, 6].map((c) => click(`${file(1, 1, c)} > .node > button.name`)),
+          click('#unit'),
+          click('#unit'),
+          ...repeat(10, click('#sync')),
+          click(`${top(1)} > .node > button.toggle`),
+          click(`${top(1)} > .node > button.toggle`),
+        ],
+        expect: nodeCount(1055),
+      },
+      {
+        name: 'collapsed',
+        title: 'Collapsed, after 10 expand/collapse cycles',
+        steps: [click('#collapse-all'), ...repeat(9, click('#expand-all'), click('#collapse-all'))],
+        expect: nodeCount(5),
+      },
+      { name: 'expandedWarm', title: 'Expanded, after 10 cycles', hidden: true, mounted: true, steps: [click('#expand-all')], expect: nodeCount(1055) },
+      { name: 'cycled50', title: 'Collapsed, after 50 cycles', hidden: true, steps: [click('#collapse-all'), ...repeat(39, click('#expand-all'), click('#collapse-all'))], expect: nodeCount(5) },
+      { name: 'cycled100', title: 'Collapsed, after 100 cycles', hidden: true, steps: repeat(50, click('#expand-all'), click('#collapse-all')), expect: nodeCount(5) },
+    ],
+    derived: [
+      { name: 'perNodeFirst', title: 'JS heap per node, first expand (KB; incl. one-time code)', unit: 'KB', ratio: true, compute: (c) => (c.expanded.js - c.ready.js) / 1050 / 1024 },
+      { name: 'perNodeWarm', title: 'JS heap per node, warm (KB; after 10 cycles)', unit: 'KB', ratio: true, compute: (c) => (c.expandedWarm.js - c.collapsed.js) / 1050 / 1024 },
+      { name: 'growth', title: 'JS heap growth per expand/collapse cycle, cycles 51–100 (KB; leak upper bound)', unit: 'KB', compute: (c) => (c.cycled100.js - c.cycled50.js) / 50 / 1024 },
+    ],
+  },
 };

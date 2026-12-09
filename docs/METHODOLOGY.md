@@ -73,10 +73,38 @@ Form controls are compared by their live `value` and `checked` properties rather
 
   The pages are served from `127.0.0.1` with caching disabled, so network time is close to zero. This measures parse, compile and initial render cost, not download time.
 
+## Memory
+
+A separate pass ([bench/memory.mjs](../bench/memory.mjs)) measures what each implementation keeps alive. It runs without CPU throttling, because heap contents do not depend on CPU speed. By default it takes 5 samples per framework and scenario (`--memory-samples`). Each sample uses a fresh browser context, and frameworks are interleaved in a shuffled order.
+
+Each scenario has a **memory script**, a sequence of checkpoints listed in [SCENARIOS.md](SCENARIOS.md). At each checkpoint the runner:
+
+1. runs the checkpoint's steps as real inputs, the same way the timed operations do;
+2. checks the checkpoint's postcondition (row or node count, error count);
+3. forces two full garbage collections (`HeapProfiler.collectGarbage`) with a frame in between;
+4. reads:
+   - **JS heap:** `Runtime.getHeapUsage().usedSize`, the V8 heap of the page's isolate. It holds application state, the framework's data structures, closures, event-listener objects, compiled code and IC feedback.
+   - **Blink heap:** `embedderHeapUsedSize`, the Oilpan heap of DOM nodes, computed styles and layout objects. It is reported only for states with the content mounted. After an unmount its value depends on when Oilpan finishes sweeping, and it moved by up to 1.5 MB between runs in calibration.
+   - **DOM counters:** live DOM nodes, JS event listeners and documents from `Memory.getDOMCounters`. These are exact counts.
+
+**The harness's own heap.** Playwright's injected scripts live in the same V8 isolate as the app. Before the first reading, the runner primes them with three rounds of the same kinds of calls the steps make: a click and a focus on a neutral element that has no listeners. The heap stops growing after the second round. After the first reading it primes once more and records the change as `drift`, which was about 15 KB and the same for every framework. The runner also measures an empty page under the same harness and reports it as the floor every page carries.
+
+**Derived values.** Each is computed per sample from two checkpoints of the same page, so the floor cancels out:
+
+- **first:** the heap added by the first mount, per row, node or field. It includes one-time costs that stay allocated, such as compiled code, pools and caches.
+- **warm:** the heap added by mounting the same content again after 10 mount/unmount cycles.
+- **growth per cycle:** measured over cycles 51–100. Calibration over 150 cycles showed every implementation's growth decaying to at most 1.5 KB per cycle. Growth in the first 30 cycles comes from JIT tiering and differs a lot between frameworks; facet's form settles slowest. The growth row is therefore an upper bound on a leak, not a measured leak. A leak of one row per cycle (about 3–6 KB) is at the edge of what it resolves. The DOM counters are exact and settle the DOM side.
+
+**Not measured:**
+
+- total process memory: PartitionAlloc and malloc memory such as text and attribute strings, plus GPU memory;
+- peak memory during an operation. The allocation pressure of an operation shows up as the GC column of the timing tables.
+
 ## Threats to validity
 
 - One engine (Chromium) and one machine per results file. Relative results can differ on other CPUs and in other engines.
 - Tracing adds a small, roughly constant overhead to every implementation.
+- The JS heap includes compiled code and IC feedback, which depend on how much of each framework's code a scenario exercises and on V8's tiering decisions. This is part of real memory use. It is also why the per-unit *first* and *warm* numbers differ for every framework.
 - The end of main-thread `Paint` is not the moment pixels appear. It is the last main-thread work for the frame, which is what a framework can influence.
 - Medium-sized DOMs (about 1,000 rows or nodes) mean browser rendering is a large share of most numbers. That is realistic, but it compresses the differences between frameworks. The script column isolates the framework's share.
 - The implementations were written by one person. Reviews from each framework's community are welcome; see [RULES.md](RULES.md).
