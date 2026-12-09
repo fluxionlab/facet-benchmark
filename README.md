@@ -116,7 +116,7 @@ FACET_REF=main DELTA_REF=main npm run setup:facet && npm run build
 
 Latest runs (Apple M5 Ultra, Chromium 159, 10 samples per cell):
 
-- [results/run-2026-12-09T04-20-08-272Z.md](results/run-2026-12-09T04-20-08-272Z.md): no CPU throttling; timing, **memory**, startup and size
+- [results/run-2026-12-09T11-40-41-607Z.md](results/run-2026-12-09T11-40-41-607Z.md): no CPU throttling; timing, **memory**, startup and size
 - [results/run-2026-12-09T04-49-40-792Z-cpu4x.md](results/run-2026-12-09T04-49-40-792Z-cpu4x.md): 4× CPU throttling; timing, startup and size (memory does not depend on CPU speed, so it is measured once, in the unthrottled run)
 
 See [results/](results/) for all committed runs and the machines they came from. Numbers from a single machine say little about another machine. Ratios between frameworks are the meaningful part, so run it yourself.
