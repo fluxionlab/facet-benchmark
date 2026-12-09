@@ -89,11 +89,17 @@ Each scenario has a **memory script**, a sequence of checkpoints listed in [SCEN
 
 **The harness's own heap.** Playwright's injected scripts live in the same V8 isolate as the app. Before the first reading, the runner primes them with three rounds of the same kinds of calls the steps make: a click and a focus on a neutral element that has no listeners. The heap stops growing after the second round. After the first reading it primes once more and records the change as `drift`, which was about 15 KB and the same for every framework. The runner also measures an empty page under the same harness and reports it as the floor every page carries.
 
-**Derived values.** Each is computed per sample from two checkpoints of the same page, so the floor cancels out:
+**Derived values.** Each is computed per sample from two checkpoints of the same page, so the floor cancels out.
 
-- **first:** the heap added by the first mount, per row, node or field. It includes one-time costs that stay allocated, such as compiled code, pools and caches.
-- **warm:** the heap added by mounting the same content again after 10 mount/unmount cycles.
-- **growth per cycle:** measured over cycles 51–100. Calibration over 150 cycles showed every implementation's growth decaying to at most 1.5 KB per cycle. Growth in the first 30 cycles comes from JIT tiering and differs a lot between frameworks; facet's form settles slowest. The growth row is therefore an upper bound on a leak, not a measured leak. A leak of one row per cycle (about 3–6 KB) is at the edge of what it resolves. The DOM counters are exact and settle the DOM side.
+- **Per unit, all-inclusive (the row with ratios).**
+  - Table: the heap added per live row going from 1,000 to 2,000 rows, after both ways of adding rows are warm and without ever having held more than 1,000 rows. It includes any pool or arena growth and no one-time code.
+  - Form and tree: there is no "more of the same" operation, so it is what the first mount added. That includes one-time compiled code, which every framework pays.
+- **Again after 10 cycles** (form and tree): the heap added by mounting the same content again. It leaves out anything earlier mounts kept allocated for reuse; delta's slot arena is the main case, see [RULES.md](RULES.md#known-asymmetries-disclosed-not-fixed). It is therefore not comparable across frameworks and has no ratio.
+- **Growth per cycle:** measured over the last 50 of 100 load/clear or mount/unmount cycles.
+  - Calibration showed this is JIT tiering settling, not a leak. Over 150 cycles of each scenario, every implementation's growth decayed to at most 1.5 KB per cycle. In the first 30 cycles growth differs a lot between frameworks; facet settles slowest.
+  - Over 400 table cycles, facet's growth fell from 2.1 KB per cycle (cycles 51–100) to 0.2 (cycles 301–400), and Solid's from 0.9 to 0.0.
+  - The growth row is therefore an upper bound on a leak, not a measured leak. A leak of one row per cycle (about 3–6 KB) is at the edge of what it resolves.
+  - The DOM counters are exact and settle the DOM side.
 
 **Not measured:**
 

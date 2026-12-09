@@ -101,8 +101,8 @@ export default {
       },
     ],
     derived: [
-      { name: 'perFieldFirst', title: 'JS heap per shipping field, first show (KB; incl. one-time code)', unit: 'KB', ratio: true, compute: (c) => (c.shown.js - c.session.js) / 12 / 1024 },
-      { name: 'perFieldWarm', title: 'JS heap per shipping field, warm (KB; after 10 cycles)', unit: 'KB', ratio: true, compute: (c) => (c.shownWarm.js - c.hidden.js) / 12 / 1024 },
+      { name: 'perFieldFirst', title: 'JS heap added by the first show, per shipping field (KB; incl. one-time code)', unit: 'KB', ratio: true, compute: (c) => (c.shown.js - c.session.js) / 12 / 1024 },
+      { name: 'perFieldWarm', title: 'JS heap added by showing again after 10 cycles, per field (KB; excludes pools and slots kept from earlier mounts)', unit: 'KB', compute: (c) => (c.shownWarm.js - c.hidden.js) / 12 / 1024 },
       { name: 'growth', title: 'JS heap growth per show/hide cycle, cycles 51–100 (KB; leak upper bound)', unit: 'KB', compute: (c) => (c.cycled100.js - c.cycled50.js) / 50 / 1024 },
     ],
   },

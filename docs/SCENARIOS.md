@@ -61,13 +61,18 @@ Memory script:
 |---|---|---|
 | ready | none | 0 rows |
 | 1,000 rows | load | 1,000 rows |
-| after a session | 10 × update, select rows 2, 4 and 6, sort by amount then by id, type "h" then Backspace, 5 × load | 1,000 rows |
-| cleared after 10 cycles | clear, 9 × (load, clear) | 0 rows |
+| cleared after 11 fill/clear cycles | clear, 9 × (load, clear), 5 × append (from empty), clear | 0 rows |
 | 1,000 rows, warm † | load | 1,000 rows |
-| cleared after 50 / 100 cycles † | clear, 39 × (load, clear) / 50 × (load, clear) | 0 rows |
-| cleared after a 2,000-row peak | load, 5 × append, clear | 0 rows |
+| 2,000 rows | 5 × append | 2,000 rows |
+| cleared after the 2,000-row peak | clear | 0 rows |
+| after a session | load, 10 × update, select rows 2, 4 and 6, sort by amount then by id, type "h" then Backspace, 5 × load | 1,000 rows |
+| cleared after 50 / 100 more cycles † | clear, 49 × (load, clear) / 50 × (load, clear) | 0 rows |
 
-Per row: *first* = (1,000 rows − ready) / 1,000 and *warm* = (1,000 rows, warm − cleared after 10 cycles) / 1,000. Growth = (after 100 − after 50 cycles) / 50.
+Up to the 2,000-row state, no more than 1,000 rows are ever alive at once (a load from empty never overlaps old rows), and both ways of adding rows are warm. So the step from 1,000 to 2,000 rows measures what a live row costs, including any pool or arena growth, without one-time code:
+
+- per live row = (2,000 rows − 1,000 rows, warm) / 1,000. This is the row with ratios.
+- first load = (1,000 rows − ready) / 1,000, which includes one-time code.
+- growth = (after 100 − after 50 more cycles) / 50.
 
 ## form: settings / checkout form
 
@@ -112,7 +117,7 @@ Memory script:
 | section shown, warm † | toggle on | 60 fields |
 | hidden after 50 / 100 cycles † | off, 39 × (on, off) / 50 × (on, off) | `#shipping` removed |
 
-Per shipping field: *first* = (section shown − after a session) / 12 and *warm* = (shown, warm − hidden after 10 cycles) / 12. Growth = (after 100 − after 50 cycles) / 50.
+Per shipping field: *first show* = (section shown − after a session) / 12, which includes one-time code; this is the row with ratios. *Again after 10 cycles* = (shown, warm − hidden after 10 cycles) / 12, which leaves out anything kept for reuse and has no ratio. Growth = (after 100 − after 50 cycles) / 50.
 
 ## tree: file explorer
 
@@ -162,7 +167,7 @@ Memory script:
 | expanded, warm † | expand all | 1,055 nodes |
 | collapsed after 50 / 100 cycles † | collapse all, 39 × (expand, collapse) / 50 × (expand, collapse) | 5 nodes |
 
-Per node: *first* = (expanded − ready) / 1,050 and *warm* = (expanded, warm − collapsed after 10 cycles) / 1,050. Growth = (after 100 − after 50 cycles) / 50.
+Per node: *first expand* = (expanded − ready) / 1,050, which includes one-time code; this is the row with ratios. *Again after 10 cycles* = (expanded, warm − collapsed after 10 cycles) / 1,050, which leaves out anything kept for reuse and has no ratio. Growth = (after 100 − after 50 cycles) / 50.
 
 ## Startup
 

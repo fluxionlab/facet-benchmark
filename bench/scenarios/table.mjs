@@ -124,10 +124,23 @@ export default {
       { name: 'ready', title: 'Ready (empty table)', steps: [], expect: rowCount(0) },
       { name: 'rows', title: '1,000 rows', mounted: true, steps: [click('#load')], expect: rowCount(1000) },
       {
+        // Warm both ways of adding rows (load, and append from empty) without
+        // ever holding more than 1,000 rows, so pools and arenas that keep
+        // their high-water mark are sized for 1,000 rows here.
+        name: 'cleared',
+        title: 'Cleared, after 11 fill/clear cycles (10 loads, 5 appends from empty)',
+        steps: [click('#clear'), ...repeat(9, click('#load'), click('#clear')), ...repeat(5, click('#append')), click('#clear')],
+        expect: rowCount(0),
+      },
+      { name: 'rowsWarm', title: '1,000 rows, warm', hidden: true, mounted: true, steps: [click('#load')], expect: rowCount(1000) },
+      { name: 'rows2k', title: '2,000 rows (1,000 + 5 appends of 200)', mounted: true, steps: repeat(5, click('#append')), expect: rowCount(2000) },
+      { name: 'peak', title: 'Cleared, after the 2,000-row peak', steps: [click('#clear')], expect: rowCount(0) },
+      {
         name: 'session',
-        title: '1,000 rows after a session (10 live updates, 3 selections, 2 sorts, a search, 5 reloads)',
+        title: '1,000 rows after a session (load, 10 live updates, 3 selections, 2 sorts, a search, 5 reloads)',
         mounted: true,
         steps: [
+          click('#load'),
           ...repeat(10, click('#update')),
           ...[2, 4, 6].map((i) => click(`tbody > tr:nth-child(${i}) button.name`)),
           click('#sort-amount'),
@@ -138,26 +151,19 @@ export default {
         ],
         expect: rowCount(1000),
       },
-      {
-        name: 'cleared',
-        title: 'Cleared, after 10 load/clear cycles',
-        steps: [click('#clear'), ...repeat(9, click('#load'), click('#clear'))],
-        expect: rowCount(0),
-      },
-      { name: 'rowsWarm', title: '1,000 rows, after 10 cycles', hidden: true, mounted: true, steps: [click('#load')], expect: rowCount(1000) },
-      { name: 'cycled50', title: 'Cleared, after 50 cycles', hidden: true, steps: [click('#clear'), ...repeat(39, click('#load'), click('#clear'))], expect: rowCount(0) },
-      { name: 'cycled100', title: 'Cleared, after 100 cycles', hidden: true, steps: repeat(50, click('#load'), click('#clear')), expect: rowCount(0) },
-      {
-        name: 'peak',
-        title: 'Cleared, after a 2,000-row peak (load + 5 appends)',
-        steps: [click('#load'), ...repeat(5, click('#append')), click('#clear')],
-        expect: rowCount(0),
-      },
+      { name: 'cycled50', title: 'Cleared, after 50 more load/clear cycles', hidden: true, steps: [click('#clear'), ...repeat(49, click('#load'), click('#clear'))], expect: rowCount(0) },
+      { name: 'cycled100', title: 'Cleared, after 100 more load/clear cycles', hidden: true, steps: repeat(50, click('#load'), click('#clear')), expect: rowCount(0) },
     ],
     derived: [
-      { name: 'perRowFirst', title: 'JS heap per row, first load (KB; incl. one-time code)', unit: 'KB', ratio: true, compute: (c) => (c.rows.js - c.ready.js) / 1000 / 1024 },
-      { name: 'perRowWarm', title: 'JS heap per row, warm (KB; after 10 cycles)', unit: 'KB', ratio: true, compute: (c) => (c.rowsWarm.js - c.cleared.js) / 1000 / 1024 },
-      { name: 'growth', title: 'JS heap growth per load/clear cycle, cycles 51–100 (KB; leak upper bound)', unit: 'KB', compute: (c) => (c.cycled100.js - c.cycled50.js) / 50 / 1024 },
+      { name: 'perRowFirst', title: 'JS heap added by the first load, per row (KB; incl. one-time code)', unit: 'KB', compute: (c) => (c.rows.js - c.ready.js) / 1000 / 1024 },
+      {
+        name: 'perRow',
+        title: 'JS heap per live row (KB; 1,000 → 2,000 rows, warm)',
+        unit: 'KB',
+        ratio: true,
+        compute: (c) => (c.rows2k.js - c.rowsWarm.js) / 1000 / 1024,
+      },
+      { name: 'growth', title: 'JS heap growth per load/clear cycle, over the last 50 of 100 cycles (KB; leak upper bound)', unit: 'KB', compute: (c) => (c.cycled100.js - c.cycled50.js) / 50 / 1024 },
     ],
   },
 };

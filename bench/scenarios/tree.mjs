@@ -104,8 +104,8 @@ export default {
       { name: 'cycled100', title: 'Collapsed, after 100 cycles', hidden: true, steps: repeat(50, click('#expand-all'), click('#collapse-all')), expect: nodeCount(5) },
     ],
     derived: [
-      { name: 'perNodeFirst', title: 'JS heap per node, first expand (KB; incl. one-time code)', unit: 'KB', ratio: true, compute: (c) => (c.expanded.js - c.ready.js) / 1050 / 1024 },
-      { name: 'perNodeWarm', title: 'JS heap per node, warm (KB; after 10 cycles)', unit: 'KB', ratio: true, compute: (c) => (c.expandedWarm.js - c.collapsed.js) / 1050 / 1024 },
+      { name: 'perNodeFirst', title: 'JS heap added by the first expand, per node (KB; incl. one-time code)', unit: 'KB', ratio: true, compute: (c) => (c.expanded.js - c.ready.js) / 1050 / 1024 },
+      { name: 'perNodeWarm', title: 'JS heap added by expanding again after 10 cycles, per node (KB; excludes pools and slots kept from earlier mounts)', unit: 'KB', compute: (c) => (c.expandedWarm.js - c.collapsed.js) / 1050 / 1024 },
       { name: 'growth', title: 'JS heap growth per expand/collapse cycle, cycles 51–100 (KB; leak upper bound)', unit: 'KB', compute: (c) => (c.cycled100.js - c.cycled50.js) / 50 / 1024 },
     ],
   },

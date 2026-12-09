@@ -10,7 +10,7 @@ A reproducible performance comparison of **[facet](https://github.com/fluxionlab
 - **Idiomatic code only.** [docs/RULES.md](docs/RULES.md) lists what is allowed. In short:
   - every displayed field of every row or node is reactive the way the framework normally makes it reactive;
   - state lives in the framework's normal state primitives;
-  - there is no manual DOM work, no non-reactive snapshots, and no event delegation that the other implementations don't also get.
+  - there is no manual DOM work, no non-reactive snapshots, and no hand-written event delegation. Built-in delegation (Solid and Svelte do it by default) stays, because that is what idiomatic code gets.
   - If an idiom costs performance, that cost is part of the result.
 - **A correctness gate before any timing.** Each scenario has a scripted walk-through, and after every step the normalized DOM must be identical across all implementations ([bench/verify.mjs](bench/verify.mjs)). `npm run bench` refuses to time implementations that don't match. Every timed operation also checks its postcondition, and a sample whose postcondition fails is rejected.
 - **Real input, measured from a trace.** Every sample is a real Playwright click or key press in Chromium. Its cost is read from a Chrome performance trace: main-thread time from the input event to the end of the next paint, split into script and rendering. See [docs/METHODOLOGY.md](docs/METHODOLOGY.md).

@@ -71,7 +71,11 @@ function renderMemory(memory, fws, lines) {
     `JS heap (V8) in MB after a forced full GC, at each application state; lower is better. Median of ${memory.samples} samples <sub>±IQR/2</sub>, no CPU throttling (heap contents do not depend on CPU speed). ` +
       `Every page, even an empty one, carries about ${mb(memory.floor.js.median)} MB that is not the app's (V8's context and built-ins, Playwright's injected script), so compare differences between columns rather than ratios of these totals.`,
     '',
-    'Per-unit rows are differences between two states of the same page, so that floor cancels out. *First* is what the first mount added (including one-time costs: compiled code, pools and caches that stay allocated). *Warm* is the cost of mounting the same content again after 10 mount/unmount cycles. The growth row is measured over cycles 51–100, after JIT tiering has mostly settled, and is an upper bound on any leak.',
+    'Per-unit rows are differences between two states of the same page, so that floor cancels out. The row with ratios is each scenario\'s all-inclusive cost per unit. ' +
+      'For the table that is the heap added per live row going from 1,000 to 2,000 rows once warm: it includes any pool or arena growth and no one-time code. ' +
+      'For the form and the tree it is what the first mount added, which includes one-time compiled code for every framework. ' +
+      'Rows measured "again after 10 cycles" leave out whatever earlier mounts kept allocated for reuse (delta\'s slot arena, for example), so they carry no ratio. ' +
+      'The growth row is measured late in a run of load/clear or mount/unmount cycles and is an upper bound on any leak (see METHODOLOGY).',
   );
   for (const [scenario, m] of Object.entries(memory.scenarios)) {
     const shown = m.checkpoints.filter((c) => !c.hidden);
